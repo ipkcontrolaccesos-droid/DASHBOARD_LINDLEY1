@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard Corporativo de Asistencias y Cobertura - Premium</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <style>
+        .card { background-color: #1e293b; border: 1px solid #334155; transition: all 0.2s ease-in-out; }
+        .card:hover { border-color: #475569; }
+        .filter-select { background-color: #0f172a; border: 1px solid #334155; color: #f8fafc; }
+        .filter-select:focus { border-color: #10b981; outline: none; }
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background-color: #475569; border-radius: 4px; }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans pb-12">
+
+    <header class="bg-slate-900 border-b border-slate-800 p-6 shadow-2xl mb-6">
+        <div class="max-w-7xl mx-auto flex flex-col lg:flex-row items-center justify-between gap-6">
+            <div>
+                <span class="bg-emerald-500/10 text-emerald-400 text-xs px-3 py-1 rounded-full font-bold border border-emerald-500/20 uppercase tracking-widest">Client-Facing Report</span>
+                <h1 class="text-3xl font-black tracking-tight text-white mt-1">📈 PERFORMANCE & COBERTURA OPERATIVA</h1>
+                <p class="text-sm text-slate-400">Análisis interactivo de asistencia real contra objetivos contractuales del TR</p>
+            </div>
+            
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 w-full lg:w-auto">
+                <div class="bg-slate-950 p-3 rounded-xl border border-slate-800 flex flex-col gap-1">
+                    <span class="text-[10px] font-bold uppercase text-emerald-400 tracking-wider">1. Base Tareo (Asistencias):</span>
+                    <input type="file" id="uploadTareo" accept=".xlsx, .xls" class="text-xs text-slate-400 cursor-pointer file:mr-2 file:py-1 file:px-3 file:rounded file:border-0 file:text-xs file:font-bold file:bg-emerald-500 file:text-slate-950 hover:file:bg-emerald-400" />
+                </div>
+                <div class="bg-slate-950 p-3 rounded-xl border border-slate-800 flex flex-col gap-1">
+                    <span class="text-[10px] font-bold uppercase text-cyan-400 tracking-wider">2. Base Objetivo (TR):</span>
+                    <input type="file" id="uploadTR" accept=".xlsx, .xls" class="text-xs text-slate-400 cursor-pointer file:mr-2 file:py-1 file:px-3 file:rounded file:border-0 file:text-xs file:font-bold file:bg-cyan-500 file:text-slate-950 hover:file:bg-cyan-400" />
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto px-4 md:px-6 space-y-6">
+        <div id="welcomeMessage" class="bg-slate-900 border-2 border-dashed border-slate-800 rounded-3xl p-16 text-center text-slate-400">
+            <div class="text-5xl mb-4">📂</div>
+            <p class="text-xl font-bold text-slate-200">Esperando origen de datos...</p>
+            <p class="text-sm mt-1 max-w-md mx-auto text-slate-500">Por favor, carga los dos archivos Excel solicitados arriba.</p>
+        </div>
+
+        <div id="dashboardContent" class="hidden space-y-6">
+            <section class="bg-slate-900 border border-slate-800 p-4 rounded-2xl shadow-lg grid grid-cols-2 md:grid-cols-5 gap-4 items-end">
+                <div>
+                    <label class="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">🏢 Unidad</label>
+                    <select id="filterUnidad" class="filter-select w-full rounded-xl p-2.5 text-xs font-medium"></select>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">📍 Sede</label>
+                    <select id="filterSede" class="filter-select w-full rounded-xl p-2.5 text-xs font-medium"></select>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">⏱️ Turno</label>
+                    <select id="filterTurno" class="filter-select w-full rounded-xl p-2.5 text-xs font-medium"></select>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">📅 Rango de Fechas</label>
+                    <div class="flex items-center gap-1">
+                        <input type="date" id="filterFechaInicio" class="filter-select rounded-lg p-2 text-[11px] w-full" />
+                        <span class="text-slate-600 text-xs">a</span>
+                        <input type="date" id="filterFechaFin" class="filter-select rounded-lg p-2 text-[11px] w-full" />
+                    </div>
+                </div>
+                <div class="col-span-2 md:col-span-1">
+                    <button id="btnResetFilters" class="w-full bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold py-2.5 px-4 text-xs rounded-xl border border-slate-700 transition-colors cursor-pointer">🔄 Limpiar Filtros</button>
+                </div>
+            </section>
+
+            <section class="grid grid-cols-2 lg:grid-cols-6 gap-4">
+                <div class="card p-4 rounded-xl shadow-md">
+                    <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Asistencia Real</p>
+                    <p id="kpiAsistencias" class="text-2xl font-black text-white mt-1">0</p>
+                    <span class="text-[10px] text-slate-500">Puntuales en puesto</span>
+                </div>
+                <div class="card p-4 rounded-xl shadow-md border-b-2 border-amber-500">
+                    <p class="text-[10px] font-bold uppercase tracking-wider text-amber-400">Ausencias Totales</p>
+                    <p id="kpiAusencias" class="text-2xl font-black text-white mt-1">0</p>
+                    <span class="text-[10px] text-slate-500">Registros "Faltas/Ausentes"</span>
+                </div>
+                <div class="card p-4 rounded-xl shadow-md border-b-2 border-cyan-500">
+                    <p class="text-[10px] font-bold uppercase tracking-wider text-cyan-400">Requerido TR</p>
+                    <p id="kpiObjetivo" class="text-2xl font-black text-white mt-1">0</p>
+                    <span class="text-[10px] text-slate-500">Meta del TR (VALOR)</span>
+                </div>
+                <div class="card p-4 rounded-xl shadow-md border-b-2 border-emerald-500">
+                    <p class="text-[10px] font-bold uppercase tracking-wider text-emerald-400">% Cobertura Plan</p>
+                    <p id="kpiPorcentaje" class="text-2xl font-black text-emerald-400 mt-1">0%</p>
+                    <span class="text-[10px] text-slate-500">Eficiencia global</span>
+                </div>
+                <div class="card p-4 rounded-xl shadow-md">
+                    <p class="text-[10px] font-bold uppercase tracking-wider text-rose-400">% Ausentismo</p>
+                    <p id="kpiAusentismo" class="text-2xl font-black text-rose-400 mt-1">0%</p>
+                    <span class="text-[10px] text-slate-500">Tasa de impacto</span>
+                </div>
+                <div class="card p-4 rounded-xl shadow-md flex flex-col justify-between">
+                    <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Salud del Servicio</p>
+                    <div class="mt-1 flex items-center gap-2">
+                        <span id="kpiStatusDot" class="w-3 h-3 rounded-full bg-slate-500 inline-block"></span>
+                        <p id="kpiStatusLabel" class="text-sm font-black uppercase text-white">-</p>
+                    </div>
+                    <span class="text-[10px] text-slate-500 mt-1">Score contractual</span>
+                </div>
+            </section>
+
+            <section class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <div class="card p-5 rounded-2xl shadow-md lg:col-span-2 flex flex-col justify-between">
+                    <h3 class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">📈 Evolución Temporal de Dotación Diaria</h3>
+                    <div class="h-64">
+                        <canvas id="chartTimeline"></canvas>
+                    </div>
+                </div>
+                <div class="card p-5 rounded-2xl shadow-md flex flex-col justify-between">
+                    <h3 class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">🍩 Distribución de Estado Diario</h3>
+                    <div class="h-64 flex items-center justify-center">
+                        <canvas id="chartStatusPie"></canvas>
+                    </div>
+                </div>
+            </section>
+
+            <section class="card p-6 rounded-2xl shadow-md space-y-4">
+                <h2 class="text-lg font-bold text-emerald-400">🏢 Desglose y Cumplimiento por Unidad de Negocio (Tareo)</h2>
+                <div class="overflow-x-auto rounded-xl border border-slate-800 bg-slate-900/50 custom-scrollbar">
+                    <table class="w-full text-sm text-left text-slate-300">
+                        <thead class="text-xs uppercase bg-slate-800/80 text-slate-400 tracking-wider">
+                            <tr>
+                                <th class="px-6 py-4">Unidad / Operación</th>
+                                <th class="px-6 py-4 text-center">Asistencias</th>
+                                <th class="px-6 py-4 text-center">Ausencias</th>
+                                <th class="px-6 py-4 text-center">Meta Estimada TR</th>
+                                <th class="px-6 py-4 text-center">Brecha</th>
+                                <th class="px-6 py-4 text-center">% Cobertura</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tableUnidadesBody"></tbody>
+                    </table>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <script>
+        let rawTareo = [];
+        let rawTR = [];
+        let chartTimelineInst, chartStatusPieInst;
+
+        document.getElementById('uploadTareo').addEventListener('change', (e) => loadFile(e, 'TAREO'));
+        document.getElementById('uploadTR').addEventListener('change', (e) => loadFile(e, 'TR'));
+
+        document.getElementById('filterUnidad').addEventListener('change', refreshDashboardData);
+        document.getElementById('filterSede').addEventListener('change', refreshDashboardData);
+        document.getElementById('filterTurno').addEventListener('change', refreshDashboardData);
+        document.getElementById('filterFechaInicio').addEventListener('change', refreshDashboardData);
+        document.getElementById('filterFechaFin').addEventListener('change', refreshDashboardData);
+        document.getElementById('btnResetFilters').addEventListener('click', resetFilterInputs);
+
+        function normalizeDateStr(dateInput) {
+            if (!dateInput) return "";
+            let d = new Date(dateInput);
+            if (isNaN(d.getTime())) {
+                const parts = String(dateInput).split('-');
+                if(parts.length === 3) {
+                    if(parts[0].length <= 2 && parts[2].length === 4) {
+                        d = new Date(`${parts[2]}-${parts[1].padStart(2,'0')}-${parts[0].padStart(2,'0')}`);
+                    }
+                }
+                const partsSlash = String(dateInput).split('/');
+                if(partsSlash.length === 3) {
+                    d = new Date(`${partsSlash[2]}-${partsSlash[1].padStart(2,'0')}-${partsSlash[0].padStart(2,'0')}`);
+                }
+            }
+            return isNaN(d.getTime()) ? "" : d.toISOString().split('T')[0];
+        }
+
+        function loadFile(e, type) {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(evt) {
+                const data = new Uint8Array(evt.target.result);
+                const workbook = XLSX.read(data, { type: 'array', cellDates: true });
+                const worksheet = workbook.Sheets[workbook.SheetNames[0]];
+                const jsonData = XLSX.utils.sheet_to_json(worksheet, { raw: false });
+
+                if (type === 'TAREO') rawTareo = jsonData;
+                if (type === 'TR') rawTR = jsonData;
+
+                if (rawTareo.length > 0 && rawTR.length > 0) {
+                    document.getElementById('welcomeMessage').classList.add('hidden');
+                    document.getElementById('dashboardContent').classList.remove('hidden');
+                    populateFilterSelectors();
+                    refreshDashboardData();
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        function populateFilterSelectors() {
+            const unidades = new Set(['TODOS']);
+            const sedes = new Set(['TODOS']);
+            const turnos = new Set(['TODOS']);
+            let fechas = [];
+
+            rawTareo.forEach(row => {
+                let u = row['UNIDAD'] || row['Unidad'];
+                let s = row['Sede'] || row['SEDE'];
+                let t = row['TURNO'] || row['Turno'];
+                let f = row['Fecha'] || row['FECHA'];
+
+                if (u) unidades.add(String(u).trim());
+                if (s) sedes.add(String(s).trim());
+                if (t) turnos.add(String(t).trim());
+                
+                let normF = normalizeDateStr(f);
+                if (normF) fechas.push(normF);
+            });
+
+            updateSelectOptions('filterUnidad', Array.from(unidades));
+            updateSelectOptions('filterSede', Array.from(sedes));
+            updateSelectOptions('filterTurno', Array.from(turnos));
+
+            if (fechas.length > 0) {
+                fechas.sort();
+                document.getElementById('filterFechaInicio').value = fechas[0];
+                document.getElementById('filterFechaFin').value = fechas[fechas.length - 1];
+            }
+        }
+
+        function updateSelectOptions(id, array) {
+            const select = document.getElementById(id);
+            const currentVal = select.value;
+            select.innerHTML = array.map(item => `<option value="${item}">${item}</option>`).join('');
+            if(array.includes(currentVal)) select.value = currentVal;
+        }
+
+        function resetFilterInputs() {
+            document.getElementById('filterUnidad').value = 'TODOS';
+            document.getElementById('filterSede').value = 'TODOS';
+            document.getElementById('filterTurno').value = 'TODOS';
+            populateFilterSelectors();
+            refreshDashboardData();
+        }
+
+        function refreshDashboardData() {
+            const filterUnidad = document.getElementById('filterUnidad').value;
+            const filterSede = document.getElementById('filterSede').value;
+            const filterTurno = document.getElementById('filterTurno').value;
+            const dateInicio = document.getElementById('filterFechaInicio').value;
+            const dateFin = document.getElementById('filterFechaFin').value;
+
+            let totalAsistencias = 0;
+            let totalAusencias = 0;
+            let totalObjetivoGlobal = 0;
+
+            let unidadStats = {};
+            let fechaStats = {};
+
+            // 1. Procesar la asistencia del Tareo acumulando por filtros
+            rawTareo.forEach(row => {
+                const unidad = row['UNIDAD'] || row['Unidad'] || 'SIN UNIDAD';
+                const Sede = row['Sede'] || row['SEDE'] || '';
+                const fechaIso = normalizeDateStr(row['Fecha'] || row['FECHA']);
+                const turno = row['Turno'] || row['TURNO'] || '';
+                
+                const statusAsistencia = String(row['STATUS ASISTENCIA'] || '').trim().toUpperCase();
+                const estadoDiario = String(row['Estado_Diario'] || '').trim().toUpperCase();
+
+                if (filterUnidad !== 'TODOS' && String(unidad).trim() !== filterUnidad) return;
+                if (filterSede !== 'TODOS' && String(Sede).trim() !== filterSede) return;
+                if (filterTurno !== 'TODOS' && String(turno).trim() !== filterTurno) return;
+                if (dateInicio && fechaIso < dateInicio) return;
+                if (dateFin && fechaIso > dateFin) return;
+
+                let esAsistencia = statusAsistencia === 'ASISTENCIA' || estadoDiario === 'ASISTENCIA' || estadoDiario === '8';
+                let esAusencia = statusAsistencia.includes('AUSENTE') || statusAsistencia.includes('FALTA') || 
+                                  estadoDiario.includes('AUSENTE') || estadoDiario.includes('FALTA') || estadoDiario === 'PERS. AUSENTE';
+
+                if (!unidadStats[unidad]) unidadStats[unidad] = { asistencias: 0, ausencias: 0, meta: 0 };
+                if (!fechaStats[fechaIso]) fechaStats[fechaIso] = { asistencias: 0, meta: 0 };
+
+                if (esAsistencia) {
+                    totalAsistencias++;
+                    unidadStats[unidad].asistencias++;
+                    fechaStats[fechaIso].asistencias++;
+                } else if (esAusencia) {
+                    totalAusencias++;
+                    unidadStats[unidad].ausencias++;
+                }
+            });
+
+            // 2. Procesar Metas directas de TR_LINDLEY asociando por UNIDAD, SEDE, TURNO y FECHA estrictamente
+            rawTR.forEach(row => {
+                const unidad = row['UNIDAD'] || '';
+                const Sede = row['SEDE'] || '';
+                const turno = row['TURNO'] || '';
+                const fechaIso = normalizeDateStr(row['FECHA']);
+                const valorMeta = parseInt(row['VALOR']) || 0;
+
+                // Aplicación de los filtros dinámicos sobre el TR
+                if (filterUnidad !== 'TODOS' && String(unidad).trim() !== filterUnidad) return;
+                if (filterSede !== 'TODOS' && String(Sede).trim() !== filterSede) return;
+                if (filterTurno !== 'TODOS' && String(turno).trim() !== filterTurno) return;
+                if (dateInicio && fechaIso < dateInicio) return;
+                if (dateFin && fechaIso > dateFin) return;
+
+                totalObjetivoGlobal += valorMeta;
+
+                // Acumular meta en las tablas visuales
+                if (unidadStats[unidad]) {
+                    unidadStats[unidad].meta += valorMeta;
+                }
+                if (fechaStats[fechaIso]) {
+                    fechaStats[fechaIso].meta += valorMeta;
+                }
+            });
+
+            // 3. Renderizar KPIs
+            document.getElementById('kpiAsistencias').innerText = totalAsistencias;
+            document.getElementById('kpiAusencias').innerText = totalAusencias;
+            document.getElementById('kpiObjetivo').innerText = totalObjetivoGlobal;
+
+            const porcCobertura = totalObjetivoGlobal > 0 ? ((totalAsistencias / totalObjetivoGlobal) * 100).toFixed(1) : 0;
+            document.getElementById('kpiPorcentaje').innerText = `${porcCobertura}%`;
+
+            const totalUniverso = totalAsistencias + totalAusencias;
+            const porcAusentismo = totalUniverso > 0 ? ((totalAusencias / totalUniverso) * 100).toFixed(1) : 0;
+            document.getElementById('kpiAusentismo').innerText = `${porcAusentismo}%`;
+
+            const dot = document.getElementById('kpiStatusDot');
+            const lbl = document.getElementById('kpiStatusLabel');
+            if (porcCobertura >= 95) {
+                dot.className = "w-3 h-3 rounded-full bg-emerald-500 inline-block shadow-[0_0_10px_#10b981]";
+                lbl.innerText = "Excelente";
+                lbl.className = "text-sm font-black uppercase text-emerald-400";
+            } else if (porcCobertura >= 85) {
+                dot.className = "w-3 h-3 rounded-full bg-amber-500 inline-block shadow-[0_0_10px_#f59e0b]";
+                lbl.innerText = "Regular";
+                lbl.className = "text-sm font-black uppercase text-amber-400";
+            } else {
+                dot.className = "w-3 h-3 rounded-full bg-rose-500 inline-block shadow-[0_0_10px_#ef4444]";
+                lbl.innerText = "Crítico";
+                lbl.className = "text-sm font-black uppercase text-rose-400";
+            }
+
+            // 4. Llenado de Tabla
+            const tbody = document.getElementById('tableUnidadesBody');
+            tbody.innerHTML = '';
+            
+            const unidadesDisponibles = Object.keys(unidadStats);
+            if (unidadesDisponibles.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="6" class="px-6 py-4 text-center italic text-slate-500">Ningún dato coincide con el filtro actual.</td></tr>`;
+            } else {
+                unidadesDisponibles.forEach(unid => {
+                    const item = unidadStats[unid];
+                    const brecha = item.asistencias - item.meta;
+                    const porcCob = item.meta > 0 ? ((item.asistencias / item.meta) * 100).toFixed(1) : '0.0';
+                    const brechaColor = brecha < 0 ? 'text-rose-400 font-bold' : 'text-emerald-400 font-bold';
+                    const prefijo = brecha > 0 ? '+' : '';
+
+                    tbody.innerHTML += `
+                        <tr class="border-b border-slate-800 hover:bg-slate-800/40 transition-colors">
+                            <td class="px-6 py-4 font-bold text-slate-100">${unid}</td>
+                            <td class="px-6 py-4 text-center font-medium text-emerald-400">${item.asistencias}</td>
+                            <td class="px-6 py-4 text-center text-slate-400">${item.ausencias}</td>
+                            <td class="px-6 py-4 text-center text-cyan-400 font-medium">${item.meta}</td>
+                            <td class="px-6 py-4 text-center ${brechaColor}">${prefijo}${brecha}</td>
+                            <td class="px-6 py-4 text-center font-black text-white bg-slate-900/30">${porcCob}%</td>
+                        </tr>
+                    `;
+                });
+            }
+
+            renderCharts(fechaStats, totalAsistencias, totalAusencias);
+        }
+
+        function renderCharts(fechaStats, asistencias, ausencias) {
+            if (chartTimelineInst) chartTimelineInst.destroy();
+            if (chartStatusPieInst) chartStatusPieInst.destroy();
+
+            const options = {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { labels: { color: '#94a3b8', font: { size: 10 } } } }
+            };
+
+            const sortedDates = Object.keys(fechaStats).sort();
+            const dataAsis = sortedDates.map(d => fechaStats[d].asistencias);
+            const dataMeta = sortedDates.map(d => fechaStats[d].meta);
+
+            chartTimelineInst = new Chart(document.getElementById('chartTimeline'), {
+                type: 'line',
+                data: {
+                    labels: sortedDates,
+                    datasets: [
+                        {
+                            label: 'Asistencia Real',
+                            data: dataAsis,
+                            borderColor: '#10b981',
+                            backgroundColor: 'rgba(16, 185, 129, 0.04)',
+                            fill: true,
+                            tension: 0.15,
+                            borderWidth: 2.5
+                        },
+                        {
+                            label: 'Objetivo Requerido (TR)',
+                            data: dataMeta,
+                            borderColor: '#06b6d4',
+                            borderDash: [5, 5],
+                            backgroundColor: 'transparent',
+                            tension: 0,
+                            borderWidth: 2
+                        }
+                    ]
+                },
+                options: {
+                    ...options,
+                    scales: {
+                        x: { grid: { color: '#334155' }, ticks: { color: '#94a3b8', font: { size: 10 } } },
+                        y: { grid: { color: '#334155' }, ticks: { color: '#94a3b8', font: { size: 10 } } }
+                    }
+                }
+            });
+
+            chartStatusPieInst = new Chart(document.getElementById('chartStatusPie'), {
+                type: 'doughnut',
+                data: {
+                    labels: ['Asistencias', 'Ausencias'],
+                    datasets: [{
+                        data: [asistencias, ausencias],
+                        backgroundColor: ['#10b981', '#f59e0b'],
+                        borderWidth: 0
+                    }]
+                },
+                options: options
+            });
+        }
+    </script>
+</body>
+</html>
